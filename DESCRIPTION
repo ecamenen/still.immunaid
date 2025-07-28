@@ -1,12 +1,12 @@
 Package: still.immunaid
-Title: 
+Title: Publication on Still’s disease (ImmunAID)
 Version: 0.1.0
 Authors@R: 
     person("Etienne", "Camenen", , "etienne.camenen@gmail.com", role = c("aut", "cre"))
-Description: This package accompanies a publication presenting Still’s
-    disease biomarkers identified through multi-omics analysis, developed
-    within the ImmunAID project—a European initiative advancing precision
-    diagnosis for autoinflammatory disorders.
+Description: Publication on Still’s disease biomarkers identified through
+    multi-omics analysis. This project is developed within the ImmunAID
+    project, a European initiative advancing precision diagnosis for
+    autoinflammatory disorders.
 License: GPL-3
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
