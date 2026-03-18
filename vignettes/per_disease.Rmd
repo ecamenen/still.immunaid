@@ -1,0 +1,156 @@
+---
+title: "per_disease"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{per_disease}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+```{r setup}
+library("still.immunaid")
+```
+
+## Omics preparation
+```{r}
+data("elisa_ku")
+feature_count <- elisa_ku
+```
+
+```{r, eval = FALSE}
+data("biology")
+feature_count <- biology
+```
+
+## Clinic preparation
+```{r}
+data("clinic")
+
+disease <- select(clinic, C_2643_3796, C_2643_3798) %>%
+  mutate(
+    C_2643_3798 = C_2643_3798 %>%
+        # str_replace_all(".*(Vasculitis).*", "\\1") %>%
+        # str_replace_all("(.*Neutrophilic dermatosis.*)|(Sweet syndrome)", "Neutrophilic dermatosis") %>%
+        str_replace_all("(Systemic.*)|(Adult.*)", "Still's Disease") %>%
+        # str_replace_all("(FMF)|(TRAPS)|(CAPS)|(HIDS)", "mSAID") %>%
+        str_replace_all("Inflammation.*", "IUO") %>%
+        str_replace_all("Chronic.*", "CRO") %>%
+        str_replace_all("Pediatric.*", "PIMS") %>%
+        str_remove_all(" \\(.*")
+) %>%
+  as.data.frame() %>%
+  column_to_rownames("C_2643_3796") %>%
+  mutate(across(everything(), as.factor)) %>% 
+  filter(rownames(.) %in% colnames(feature_count)) %>%
+  filter(C_2643_3798 != "Negative control") %>%
+  mutate(C_2643_3798 = fct_drop(C_2643_3798))
+  
+feature_count <- select(feature_count, contains(rownames(disease))) %>%
+  filter(rownames(.) %>% str_detect("eutrophil")) %>%
+  rownames_to_column()
+```
+
+## Boxplot
+```{r}
+sort_disease <- function(x) {
+  hv <- sort(x[str_detect(x, "Negative control")])
+  sd <- sort(x[str_detect(x, "Still's Disease")])
+  vascu <- sort(x[str_detect(x, "Takayasu|Behçet|Kawasaki")])
+  neutro <- sort(x[str_detect(x, "Pyoderma gangrenosum|Sweet syndrome")])
+  mono <- sort(x[str_detect(x, "FMF|TRAPS|HIDS|CAPS")])
+  other <- sort(x[!x %in% c(hv, sd, vascu, neutro, mono)])
+  c(hv, sd, other, vascu, neutro, mono)
+}
+
+Y <- pull(disease, 1) %>% 
+  set_names(rownames(disease)) %>%
+  sort_disease()
+titles <- unique(Y) %>% as.character()
+Y <- fct_relevel(Y, titles)
+
+colour <- str_replace_all(Y, "(.*Takayasu.*)|(.*Behçet.*)|(.*Kawasaki.*)", palette_discrete()[1]) %>%
+        str_replace_all("(.*Pyoderma gangrenosum.*)|(.*Sweet syndrome.*)", palette_discrete()[2]) %>%
+        str_replace_all("Still's Disease", palette_discrete()[3]) %>% 
+        str_replace_all("(FMF)|(TRAPS)|(CAPS)|(HIDS)", palette_discrete()[4]) %>%
+        str_replace_all("IUO", palette_discrete()[5]) %>%
+        str_replace_all("Negative control", "black") %>%
+        str_replace_all("Recurrent Pericarditis", palette_discrete()[6]) %>%
+        str_replace_all("Schnitzler", palette_discrete()[7]) %>%
+        str_replace_all("CRO", palette_discrete()[8]) %>%
+        str_replace_all("PIMS", palette_discrete()[9])
+
+l_breaks <- list(
+  c(10, 100, 1e3, 1e4),
+  c(0, 50, 100)
+)
+p <- list.map(
+  pull(feature_count, rowname),
+  f(i, j) ~ {
+    list.map(
+      split(names(Y), Y),
+      f(x, y) ~{
+        filter(feature_count, rowname == i) %>%
+          select(x)  %>%
+          t() -> temp
+          as.numeric(temp) %>%
+            set_names(rownames(temp)) %>%
+            as.data.frame()
+      }
+    ) %>%
+      list_cbind0() %>%
+      set_colnames(titles %>% paste0("\n"))  -> tmp
+      plot_violin(
+        tmp,
+        width_text = 50,
+        width_title = 20,
+        width_label = 10,
+        method = "kruskal",
+        pch_colour = "grey20",
+        pch_alpha = 0.5,
+        breaks = l_breaks[[j]],
+        # colour = get_colors()[c(3, 2, 1, 4)],
+        # colour = get_colors()[c(5, 3)],
+        # colour = c(get_colors()[c(5, 3)], "black"),
+        colour = split(colour, Y) %>% lapply(unique) %>% unlist(),
+        title = i,
+        digits = 1,
+        test = TRUE,
+        # breaks = c(1, 10, 50, 75, 100),
+        display_log = j == 1,
+        stats = FALSE,
+        # label = TRUE,
+        weight = 1.5,
+        ratio_labs = 3,
+        # probalities = c(0.15, 0.85),
+        # index = "sd",
+        group_ref = "Still's Disease",
+        # label_post_hoc = "none"
+      )  +
+      geom_vline(xintercept = c(1, 6, 9, 11) + .5) 
+        # geom_hline(
+        #   yintercept = unlist(tmp) %>% na.omit()  %>% quantile() %>% .[c(2, 4)],
+        #   color = "grey50",
+        #   lwd = 1.25,
+        #   lty = 3
+        # ) +
+        # geom_hline(
+        #   yintercept = unlist(tmp) %>% na.omit()  %>% median(),
+        #   color = "red",
+        #   lwd = 1.5,
+        #   lty = 2
+        # ) +
+       # theme(axis.text.y = element_blank())
+  }
+)
+```
+
+```{r}
+p[[1]] / p[[2]]
+```

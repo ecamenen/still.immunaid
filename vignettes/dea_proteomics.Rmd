@@ -1,0 +1,253 @@
+---
+title: "DEA with Limma"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{dea_limma}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.path = "figures/proteomics/",
+  fig.width = 8,
+  fig.height = 3.7,
+  dpi = 300
+)
+```
+
+## Setup
+```{r setup}
+set.seed(123)
+library("still.immunaid")
+library("limma")
+library("magrittr")
+library("tidyverse")
+raw_fc_threshold <- 1.5
+p_threshold <- 0.05
+batch <- NULL
+options(ggrepel.max.overlaps = Inf)
+```
+
+## Data loading
+### SOMASCAN
+```{r}
+data("somascan_raw")
+data("metadata_proteomics")
+
+metadata_features <- metadata_proteomics %>%
+  # rename(gene_name = hgnc_symbol)
+ mutate(gene_name = snakecase::to_any_case(hgnc_symbol, case = "none", sep_in = NULL, unique_sep = "_") %>% str_replace("_1", " (2)"))
+feature_count <- somascan_raw
+
+fc_log <- 1
+fc_threshold <- log(raw_fc_threshold)
+breaks_x <- list(
+  c(1.5, 5, 20),
+  c(1.5, 3, 7)
+)
+
+# No post-process
+```
+
+### MS
+```{r, eval = FALSE}
+metadata_features <- metadata_ms
+feature_count <- ms
+fc_log <- 2
+fc_threshold <- log(raw_fc_threshold, fc_log)
+```
+
+### FACS
+```{r, eval = FALSE}
+data("facs_raw")
+# data("batch_facs")
+# batch <- batch_facs
+
+feature_count <- facs_raw %>% divide_by(100)
+batch <- batch_facs
+fc_log <- 1
+fc_threshold <- log(raw_fc_threshold)
+
+# impute NA by median + simple log transformation + normalizeBetweenArrays
+
+breaks_x <- list(
+  c(10, 100, 2000),
+  c(10, 50, 400)
+)
+```
+
+### Deconvolution
+```{r, eval = FALSE}
+data("deconvolution")
+data("batch_rna")
+batch <- batch_rna
+type <- "quantiseq"
+feature_count <- deconvolution[[type]] %>%
+  column_to_rownames("cell_type")
+
+fc_log <- 1
+fc_threshold <- log(raw_fc_threshold)
+breaks_x <- list(
+  c(10, 100, 2000),
+  c(10, 50, 400)
+)
+
+# simple log transformation + normalizeBetweenArrays
+```
+
+### Luminex
+```{r, eval = FALSE}
+data("luminex_raw")
+
+feature_count <- luminex_raw
+fc_log <- 10
+fc_threshold <- log(raw_fc_threshold, fc_log)
+breaks_x <- list(
+  c(1.5, 5, 25),
+  c(1.5, 5, 10)
+)
+
+# impute NA by median
+```
+
+## Metadata
+```{r, eval = FALSE}
+metadata_features <- rownames_to_column(feature_count, "id") %>%
+  select("id") %>%
+  mutate(gene_name = id, description = id)
+```
+
+## Clinical metadata filter
+```{r}
+data("metadata_clinic")
+
+metadata_samples <- metadata_clinic %>% 
+  filter(rownames(.) %in% colnames(feature_count))
+
+feature_count <- select(feature_count, contains(rownames(metadata_samples)))
+```
+
+## NA filter and imputation
+```{r, eval = FALSE}
+pct_missing <- 0.5
+min_exp <- 1
+
+samples_by_condition <- split(rownames(metadata_samples), metadata_samples$condition)
+
+feature_count <- lapply(samples_by_condition, function(x) rownames(feature_count)[rowMeans(is.na(feature_count[, x])) <= pct_missing]) %>%
+  unlist() %>%
+  unique() %>%
+  feature_count[., ]
+
+# feature_count <- feature_count[rowMeans(is.na(feature_count)) <= pct_missing, ]
+# feature_count <- feature_count[rowMeans(feature_count, na.rm=TRUE) > min_exp, ]
+
+impute_by_median <- function(x) {
+  med <- median(x, na.rm = TRUE)
+  x[is.na(x)] <- med
+  return(x)
+}
+
+feature_count <- apply(feature_count, 1, impute_by_median) %>%
+  t() %>%
+  as.data.frame()
+```
+
+## Transformation
+```{r, eval = FALSE}
+feature_count <- add(feature_count, 1e-10)
+if (fc_log == 1) {
+  feature_count <- log(feature_count)
+} else {
+  feature_count <- log(feature_count, base = fc_log)
+}
+```
+
+## Normalization
+```{r, eval = FALSE}
+feature_count <- normalizeBetweenArrays(feature_count, method = "quantile")
+```
+
+## Differential analysis
+```{r}
+dea <- pull(metadata_samples, condition) %>%
+  dea_limma(feature_count, ., contrast_formula = c("SD - HV", "SD - oSAID"))
+```
+
+```{r, eval = FALSE}
+batch <- filter(batch, Sample %in% rownames(metadata_samples)) %>%
+  pull(2) %>%
+  as.factor()
+
+dea <- pull(metadata_samples, condition) %>%
+  dea_limma(feature_count, ., contrast_formula = c("SD - HV", "SD - oSAID"), batch = batch)
+```
+
+```{r, eval = FALSE}
+dea_somascan <- dea
+use_data(dea_somascan, overwrite = TRUE)
+```
+
+```{r, eval = FALSE}
+data("dea_somascan")
+```
+
+## Volcano plot
+```{r}
+l_dea <- list.map(
+  colnames(dea$contrasts),
+  f(x) ~
+  topTable(
+    dea,
+    coef = x,
+    sort.by = "P",
+    number = Inf,
+    confint = TRUE
+  ) %>%
+    format_limma(metadata_features, fc_threshold, p_threshold, "id")
+)
+
+l_top <- list.map(
+  l_dea,
+  f(x) ~ top_genes(
+      x,
+       fc_threshold = fc_threshold,
+       p_threshold = p_threshold,
+       n = 15
+  )
+)
+
+p <- list.map(
+  l_top,
+  f(x, y, z) ~{
+    volcano_plot(
+      l_dea[[y]],
+      top_genes = x,
+      fc_threshold = fc_threshold,
+      p_threshold = p_threshold,
+      cex = 1,
+      cex_genes = 4,
+      fc_log = fc_log,
+      breaks_x = breaks_x[[y]]
+    ) + ggtitle(
+    z %>% 
+      str_split("-") %>%
+      pluck(1) %>%
+      str_trim() %>% 
+      rev() %>%
+      paste(collapse = " vs ")
+    )
+  }
+)
+```
+
+```{r}
+list.map(l_dea, print_dea(., base = fc_log))
+```
+
+```{r}
+sessionInfo()
+```

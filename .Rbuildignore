@@ -18,3 +18,4 @@
 docker_launch.sh
 app_config.R
 ^still\.immunaid\.Rproj$
+^data-raw$

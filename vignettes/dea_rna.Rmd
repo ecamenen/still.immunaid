@@ -1,0 +1,235 @@
+---
+title: "DEA RNA"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{dea_rna}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.path = "figures/dea/",
+  fig.width = 8,
+  fig.height = 3.7,
+  dpi = 300
+)
+```
+
+## Set up
+```{r setup}
+set.seed(123)
+library("still.immunaid")
+library("GimmeMyOmics")
+library("DESeq2")
+fc_threshold <- log2(1.5)
+p_threshold <- 0.05
+options(ggrepel.max.overlaps = Inf)
+```
+
+## Data preparation
+```{r}
+data("gene_count_raw")
+data("biomart_annotation")
+metadata_genes <- biomart_annotation$hsapiens_113 %>%
+  filter(!duplicated(ensembl_gene_id)) %>% 
+    left_join(gene_count_raw, ., by = "ensembl_gene_id") %>%
+    select(colnames(biomart_annotation$hsapiens_113))
+
+data("batch_rna")
+data("metadata_clinic")
+
+metadata_samples <- metadata_clinic %>% 
+  filter(rownames(.) %in% colnames(gene_count_raw)[-1]) %>% 
+  rownames_to_column("Sample") %>%
+  left_join(batch_rna, by = "Sample") %>%
+  column_to_rownames("Sample")
+
+filtered_genes <- filter(
+  metadata_genes, 
+  gene_biotype == "protein_coding" & 
+    chromosome_name %in% seq(22)
+  ) %>%
+  pull(ensembl_gene_id)
+
+gene_count <- select(gene_count_raw, rownames(metadata_samples)) %>%
+  round() %>%
+  as.data.frame() %>%
+  set_rownames(pull(metadata_genes, 1)) %>%
+  filter(rownames(.) %in% filtered_genes)
+```
+
+## DEA
+```{r}
+ dea_df <- DESeqDataSetFromMatrix(
+  countData = gene_count,
+  colData = metadata_samples,
+  design = ~ batch + condition
+) %>%
+   .[rowSums(counts(.) >= 10) >= 3, ]
+```
+
+```{r, eval = FALSE}
+dea <- DESeq(dea_df, quiet = TRUE)
+dea_rna <- dea
+use_data(dea_rna, overwrite = TRUE)
+```
+
+## Volcano plot
+```{r}
+data("dea_rna")
+l_dea <- list.map(
+  c("HV", "oSAID"),
+  f(x) ~{
+  dea_raw <- lfcShrink(
+      dea,
+      contrast = c("condition", "SD", x),
+      type = "ashr",
+      quiet = TRUE
+  )
+  
+  format_dea(
+      dea_raw,
+      metadata_genes, 
+      fc_threshold = fc_threshold, 
+      p_threshold = p_threshold
+  )
+  }
+)
+
+l_top <- list.map(
+  l_dea,
+  f(x) ~ top_genes(
+      x,
+       fc_threshold = fc_threshold,
+       p_threshold = p_threshold,
+       rank_by = "rank_fc",
+       n = 15
+  )
+)
+  
+breaks_x <- list(
+  c(1.5, 10, 100),
+  c(1.5, 3, 5)
+)
+
+p <- list.map(
+  l_top,
+  f(x, y) ~{
+  volcano_plot(
+    l_dea[[y]],
+    top_genes = x,
+    fc_threshold = fc_threshold,
+    p_threshold = p_threshold,
+    cex = 1,
+    cex_genes = 4,
+    breaks_x = breaks_x[[y]]
+  )
+  }
+)
+
+p[[1]] + 
+  ggtitle("HV vs SD") + 
+  p[[2]] + 
+  labs(x = NULL, y = NULL, title = "oSAID vs SD") + 
+  theme(legend.position = "none")
+  # plot_annotation(tag_levels = "a")
+```
+
+```{r}
+path <- file.path(golem::get_golem_wd(), "inst", "extdata")
+omics2excel(l_dea, func = function(x) print_dea(x) %>% select(-contains(c("gene_biotype", "chromosome", "position"))), file = file.path(path, "deg_rna.xlsx"))
+```
+
+```{r, eval = FALSE}
+path_img <- file.path(path, "OUT", "IMG")
+filename <- file.path(path_img, "volcano_rna")
+cex <- 1e3
+tiff(
+  paste0(filename, ".tiff"),
+  units = "px",
+  width = cex*3.5,
+  height = cex*1.25,
+  res = 300
+)
+plot(f)
+dev.off()
+```
+
+## Venn diagram
+```{r}
+# Nb top 10 DEG in common
+l_top %>%
+  lapply(function(x) pull(x, "gene_name")) %>%
+  set_names(c("HV vs SD", "oSAID vs SD")) %>%
+  plot_venn(width_label = 2, n_max = 12)
+  # custom_upset_barplot(only_intersect = FALSE)
+```
+
+```{r}
+# Nb DEG in common
+list.map(
+  l_dea,
+  f(x) ~ top_genes(
+      x,
+       fc_threshold = fc_threshold,
+       p_threshold = p_threshold,
+       rank_by = "rank_fc"
+  )
+) %>%
+  lapply(function(x) pull(x, "gene_name")) %>%
+  Reduce(function(x, y) intersect(x, y), .) %>% length()
+```
+
+```{r, eval = FALSE}
+remove_parentheses <- function(x) {
+  str_remove_all(x, "\\s*\\([^)]*\\)")
+}
+  
+l_top_rna <- list.map(
+    l_dea,
+    f(x) ~ top_genes(
+        x,
+        fc_threshold = fc_threshold,
+        p_threshold = p_threshold,
+        rank_by = "rank_fc",
+        n = Inf,
+        return_rank = TRUE
+    )
+)
+
+list(l_top_rna$HV, l_top_somascan$HV) %>%
+    lapply(function(x) pull(x, "gene_name") %>% remove_parentheses() %>% unique()) %>%
+    set_names(c("RNA", "SOMASCAN")) %>%
+    plot_venn(width_label = 2, n_max = 12)
+
+
+common_genes <- c(l_top_rna, l_top_somascan) %>%
+  lapply(function(x) pull(x, "gene_name") %>% remove_parentheses() %>% unique()) %>%
+  Reduce(function(x, y) intersect(x, y), .)
+
+c(l_top_rna, l_top_somascan) %>%
+    lapply(function(x) 
+      filter(x, remove_parentheses(gene_name) %in% common_genes) %>%
+        mutate(
+          gene_name = remove_parentheses(gene_name),
+          rank = rownames(.)
+          ) %>%
+        arrange(gene_name) %>%
+        select(gene_name, rank)
+      ) %>%
+  Reduce(function(x, y) left_join(x, y, by = "gene_name"), .) %>%
+  mutate(across(starts_with("rank"), as.numeric)) %>%
+  rowwise() %>%
+  mutate(rank_tot = median(c_across(starts_with("rank")), na.rm = TRUE)) %>%
+  ungroup() %>%
+  arrange(rank_tot)
+
+use_data(common_genes, overwrite = TRUE)
+```
+
+```{r}
+sessionInfo()
+```

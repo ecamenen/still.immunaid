@@ -1,0 +1,122 @@
+---
+title: "decision_tree"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{decision_tree}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.path = "figures/tree/",
+  fig.width = 8,
+  fig.height = 3.7,
+  dpi = 300
+)
+```
+
+## Set up
+```{r setup}
+set.seed(123)
+library("still.immunaid")
+library("rpart")
+library("rpart.plot")
+library("caret")
+```
+
+## Data preparation
+```{r}
+data("somascan_raw")
+data("metadata_proteomics")
+# common_genes <- c("BASP1", "CD163", "CD177", "CXCL11", "CXCL13", "DEFA1", "DEFA3", "FCGR3B", "GLUL", "HSPA6", "IL1R1", "MMP8", "PRTN3", "PSAT1", "S100A12", "TNFAIP6")
+data("common_genes")
+
+somascan_count <- rownames_to_column(somascan_raw, "id") %>% full_join(metadata_proteomics, by = "id")
+
+data("metadata_clinic")
+
+metadata_samples <- metadata_clinic %>%
+  filter(condition != "HV") %>%
+  mutate(condition = fct_drop(condition)) %>%
+  filter(rownames(.) %in% colnames(somascan_raw))
+
+table(metadata_samples$condition)
+
+somascan_count <- filter(somascan_count, hgnc_symbol %in% common_genes) %>%
+  mutate(id = snakecase::to_any_case(hgnc_symbol, case = "none", sep_in = NULL, unique_sep = "_") %>% str_replace("_1", " (1)")) %>%
+  column_to_rownames("id") %>%
+  select(contains(rownames(metadata_samples))) %>%
+  t() %>%
+  as.data.frame()
+```
+
+## Modelling
+```{r}
+df <- data.frame(somascan_count, y = metadata_samples$condition)
+class_weights <- calculate_class_weights(df$y, "sqrt")
+mod <- rpart(
+  y ~ .,
+  data = df,
+  method = "class",
+  xval = 500,
+  parms = list(prior = c(0.5, 0.5))
+  # parms = list(prior = as.numeric(class_weights))
+)
+```
+
+## Tree plot
+```{r}
+i <- which.min(mod$cptable[, "xerror"])
+threshold <- mod$cptable[i, "xerror"] + mod$cptable[i, "xstd"]
+j <- which(mod$cptable[, "xerror"] <= threshold)
+mod2 <- prune(mod, cp = mod$cptable[4, "CP"])
+
+rpart.plot::prp(
+    mod2,
+    type = 5,
+    extra = 101,
+    fallen.leaves = TRUE,
+    box.palette =  palette_discrete() %>% as.list(),
+    branch.lwd = 3,
+    nn.lwd = 2,
+    branch.col = "black",
+    split.col = "red",
+    col = "white",
+    split.lwd = 2,
+    under = TRUE,
+    split.border.col = "white",
+    under.cex = 0.9,
+    split.font = 1
+)
+```
+
+## Model evaluation
+```{r}
+conf <- rpart.plot::rpart.predict(mod2, df, type = "class") %>%
+  as.factor() %>%
+  caret::confusionMatrix(df$y, positive = "SD")
+
+print_scores(conf)
+print_conf(conf)
+
+rpart.plot::rpart.predict(mod2, df, type = "prob") %>%
+  plot_auc_classes(df$y) %>%
+  plot_grid(plotlist = ., ncol = 2, align = "hv")
+```
+
+## Feature contributions
+```{r}
+plot_bar(
+  mod$variable.importance %>%
+    set_names(names(.) %>% str_replace("\\.\\.1\\.", " (1)")),
+  n_max = 10,
+  digits = 1,
+  colour = c("#99000D", "gray"),
+  label_x = "value",
+  width_text = 25,
+  title = "Variable contribution"
+)
+```
