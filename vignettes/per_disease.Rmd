@@ -16,10 +16,20 @@ knitr::opts_chunk$set(
 
 ```{r setup}
 library("still.immunaid")
+library("RColorBrewer")
+library("GimmeMyPlot")
+library("GimmeMyOmics")
+library("rlist")
+library("magrittr")
 ```
 
 ## Omics preparation
 ```{r}
+data("luminex_raw")
+feature_count <- luminex_raw
+```
+
+```{r, eval = FALSE}
 data("elisa_ku")
 feature_count <- elisa_ku
 ```
@@ -27,6 +37,37 @@ feature_count <- elisa_ku
 ```{r, eval = FALSE}
 data("biology")
 feature_count <- biology
+```
+
+```{r, eval = FALSE}
+data("gene_count_raw")
+feature_count <- gene_count_raw %>%
+  column_to_rownames(var = "ensembl_gene_id")
+
+data("biomart_annotation")
+metadata_genes <- biomart_annotation$hsapiens_113 %>%
+  filter(!duplicated(ensembl_gene_id)) %>% 
+    left_join(gene_count_raw, ., by = "ensembl_gene_id") %>%
+    select(colnames(biomart_annotation$hsapiens_113))
+
+ids <- metadata_genes %>%
+  filter(str_detect(gene_name, "^CD177$|^SLC51A")) %>%
+  pull(ensembl_gene_id)
+
+feature_count <- feature_count %>%
+  filter(rownames(.) %in% ids)
+
+# data("batch_rna")
+# 
+# feature_count <- feature_count %>%
+#   as.matrix() %>%
+#   round() %>%
+#   ComBat_seq(batch = pull(batch_rna, batch))
+
+l_breaks <- list(
+  c(.1, 1, 10, 100, 1e3, 1e4, 1e5),
+  c(.1, 1, 10, 100, 1e3, 1e4, 1e5)
+)
 ```
 
 ## Clinic preparation
@@ -53,7 +94,7 @@ disease <- select(clinic, C_2643_3796, C_2643_3798) %>%
   mutate(C_2643_3798 = fct_drop(C_2643_3798))
   
 feature_count <- select(feature_count, contains(rownames(disease))) %>%
-  filter(rownames(.) %>% str_detect("eutrophil")) %>%
+  # filter(rownames(.) %>% str_detect("eutrophil")) %>%
   rownames_to_column()
 ```
 
@@ -133,19 +174,19 @@ p <- list.map(
         group_ref = "Still's Disease",
         # label_post_hoc = "none"
       )  +
-      geom_vline(xintercept = c(1, 6, 9, 11) + .5) 
+      geom_vline(xintercept = c(1, 6, 9, 11) + .5)  +
         # geom_hline(
         #   yintercept = unlist(tmp) %>% na.omit()  %>% quantile() %>% .[c(2, 4)],
         #   color = "grey50",
         #   lwd = 1.25,
         #   lty = 3
         # ) +
-        # geom_hline(
-        #   yintercept = unlist(tmp) %>% na.omit()  %>% median(),
-        #   color = "red",
-        #   lwd = 1.5,
-        #   lty = 2
-        # ) +
+        geom_hline(
+          yintercept = unlist(tmp) %>% na.omit()  %>% median(),
+          color = "black",
+          lwd = 1.5,
+          lty = 2
+        )
        # theme(axis.text.y = element_blank())
   }
 )
