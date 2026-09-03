@@ -23,6 +23,7 @@ knitr::opts_chunk$set(
 set.seed(123)
 library("still.immunaid")
 library("GimmeMyOmics")
+library("GimmeMyPlot")
 library("DESeq2")
 library("magrittr")
 library("rlist")
@@ -73,20 +74,20 @@ gene_count <- select(gene_count_raw, rownames(metadata_samples)) %>%
    .[rowSums(counts(.) >= 10) >= 3, ]
 ```
 
-```{r, eval = FALSE}
+```{r}
 dea <- DESeq(dea_df, quiet = TRUE)
 dea_rna <- dea
-use_data(dea_rna, overwrite = TRUE)
+# use_data(dea_rna, overwrite = TRUE)
 ```
 
 ## Volcano plot
 ```{r}
-data("dea_rna")
+# data("dea_rna")
 l_dea <- list.map(
   c("HV", "oSAID"),
   f(x) ~{
   dea_raw <- lfcShrink(
-      dea,
+      dea_rna,
       contrast = c("condition", "SD", x),
       type = "ashr",
       quiet = TRUE
@@ -132,15 +133,34 @@ p <- list.map(
   }
 )
 
-p[[1]] + 
+(f <- p[[1]] + 
   ggtitle("HV vs SD") + 
   p[[2]] + 
   labs(x = NULL, y = NULL, title = "oSAID vs SD") + 
-  theme(legend.position = "none")
+  theme(legend.position = "none"))
   # plot_annotation(tag_levels = "a")
 ```
 
+# Nb up / down
 ```{r}
+kable_dea(l_dea)
+
+l_deg_top <- list.map(
+  l_dea,
+  f(x) ~ top_genes(
+      x,
+      fc_threshold = fc_threshold,
+      p_threshold = p_threshold,
+      n = Inf,
+      return_rank = TRUE
+    )  %>%
+    arrange(desc(abs(log2FoldChange))) %>%
+        split(.$Expression) %>%
+        list.map(pull(., gene_name) %>% head(5))
+) 
+```
+
+```{r, eval = FALSE}
 library("openxlsx")
 path <- file.path(golem::get_golem_wd(), "inst", "extdata")
 omics2excel(l_dea, func = function(x) print_dea(x) %>% select(-contains(c("gene_biotype", "chromosome", "position"))), file = file.path(path, "deg_rna.xlsx"))
@@ -171,8 +191,8 @@ l_top %>%
   # custom_upset_barplot(only_intersect = FALSE)
 ```
 
-```{r}
 # Nb DEG in common
+```{r}
 list.map(
   l_dea,
   f(x) ~ top_genes(
@@ -186,6 +206,7 @@ list.map(
   Reduce(function(x, y) intersect(x, y), .) %>% length()
 ```
 
+#  Nb DEG in common between modalities
 ```{r, eval = FALSE}
 l_top_rna <- list.map(
     l_dea,
