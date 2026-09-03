@@ -28,7 +28,7 @@ library(org_lib, character.only = TRUE)
 library("tidyverse")
 ```
 
-```{r}
+```{r, eval = FALSE}
 metric <- "log2FoldChange"
 # name = "ensembl_gene_id"
 name = "entrezgene_id"
@@ -37,7 +37,7 @@ l_top <- list.map(
   l_dea,
   f(x) ~
     x %>%
-      top_genes(0.01, 1, n = Inf, return_rank = TRUE) %>%
+      top_genes(0.01, 1, expression = TRUE, return_rank = TRUE) %>%
       pull(metric, name = !!sym(name)) %>%
       .[!is.na(names(.))] %>%
       .[is.finite(.)]
@@ -62,53 +62,65 @@ l_gsea <- list.map(
       suppressWarnings()
 )
 
-# use_data(l_gsea, overwrite = TRUE)
+l_gsea_rna <- l_gsea
+use_data(l_gsea_rna, overwrite = TRUE)
 ```
 
 ```{r}
+data("l_gsea")
 regex = c(
   "^neutrophil migration$",
   "^neutrophil chemotaxis$",
   "^macrophage activation$",
-  "^interleukin-1 production$",
-  "^interleukin-6 production$",
-  "^interleukin-8 production$",
-  "^response to type I interferon$",
+  "^interleukin-(1|6|8|10) production$",
+  "^response to type I+ interferon$",
   "^complement activation$",
   "^tumor necrosis factor production$",
-  "RAGE receptor binding"
+  "RAGE receptor binding",
+  "^B cell mediated immunity$",
+  "^T cell chemotaxis$",
+  "^dendritic cell chemotaxis$"
 )
 # regex = pathway_keywords()$cell
 
-library(scales)
+library("scales")
+res <- list.map(
+  l_gsea, f(x) ~ 
+    print_enrich(x, method = method, regex = regex)
+)
+list.map(
+  c("P-adjusted", "Nb enriched genes"),
+  f(x) ~list.map(res, pull(., x) %>% as.numeric()) %>% unlist() %>% range()
+)
 p <- list.map(
   l_gsea, f(x) ~ 
     plot_enrich(x, method = method, label_x = label_x, regex = regex) +
     scale_size_continuous(
         range = c(5, 12) * 0.6,
-        breaks = c(20, 40, 60),
+        breaks = c(5, 20, 80),
         labels = scales::label_number(accuracy = 1),
         name = "# Leading genes",
         limits = c(1, 100)
     ) +
     scale_fill_gradientn(
         labels = function(x) label_pvalue()(x),
-        breaks = c(0.03, 0.02, 0.01, 0),
-        limits = c(0, 0.035),
+        breaks = c(0.05, 0.025, 0),
+        limits = c(0, 0.05),
         colours = c(palette_discrete()[1], "gray50", palette_discrete()[2])
     )
   )
 
 
-p[[1]] + 
+(f <- p[[1]] + 
   ggtitle("HV vs SD") + 
   p[[2]] + 
   labs(x = NULL, y = NULL, title = "oSAID vs SD") + 
-  theme(legend.position = "none")
+  theme(legend.position = "none"))
 ```
+
 ```{r, eval = FALSE}
 path <- file.path(golem::get_golem_wd(), "inst", "extdata")
-path_img <- file.path(path, "OUT")
+path_img <- file.path(path, "OUT", "IMG")
 filename <- file.path(path_img, "enrichplot_rna")
 cex <- 1e3
 tiff(
@@ -141,7 +153,7 @@ p2 <- list.map(
     f(x) ~
       x %>%
   network_enrich(
-      foldChange = l_top2,
+      foldChange = x@geneList,
       regex = regex,
       showCategory = 20,
       col_highlight = brewer.pal(8, "Reds") %>% rev(),
@@ -160,10 +172,25 @@ p2[[1]] +
 ```{r}
 map_enrich(
     l_gsea[[1]],
-    group = FALSE,
+    # group = FALSE,
     regex = pathway_keywords()$immunity_additional,
     showCategory = 50,
     size_edge = 0.5,
-    cex = 0.7
+    cex = 0.7,
+    node_label_size = 3
 ) %>% suppressMessages()
+```
+
+## Save
+```{r}
+omics2excel(
+  l_gsea, 
+  file = file.path(path, paste0(method, ".xlsx")), 
+  func = function(x) print_enrich(x, method = method)
+)
+```
+
+
+```{r}
+sessionInfo()
 ```
