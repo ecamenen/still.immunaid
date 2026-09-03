@@ -25,6 +25,8 @@ library("still.immunaid")
 library("limma")
 library("magrittr")
 library("tidyverse")
+library("GimmeMyOmics")
+library("rlist")
 raw_fc_threshold <- 1.5
 p_threshold <- 0.05
 batch <- NULL
@@ -242,11 +244,22 @@ p <- list.map(
     )
   }
 )
+# x11()
+p[[1]] + p[[2]]
 ```
 
 ```{r}
 list.map(l_dea, print_dea(., base = fc_log))
 ```
+
+## Save
+```{r, eval = FALSE}
+library("openxlsx")
+path <- file.path(golem::get_golem_wd(), "inst", "extdata")
+omics2excel(l_dea, func = function(x) print_dea(x, metadata = FALSE, base = fc_log) %>% select(-c("Full name")) %>% rename(Cytokine = "Gene"), file = file.path(path, "deg_luminex.xlsx"))
+
+```
+
 
 ```{r}
 sessionInfo()

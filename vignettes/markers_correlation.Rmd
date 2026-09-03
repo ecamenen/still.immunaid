@@ -19,8 +19,9 @@ knitr::opts_chunk$set(
 ```
 
 ```{r setup}
-library(still.immunaid)
-library(RColorBrewer)
+library("still.immunaid")
+library("RColorBrewer")
+library("GimmeMyPlot")
 ```
 
 ## Load Somascan data

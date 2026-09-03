@@ -24,6 +24,8 @@ set.seed(123)
 library("still.immunaid")
 library("GimmeMyOmics")
 library("DESeq2")
+library("magrittr")
+library("rlist")
 fc_threshold <- log2(1.5)
 p_threshold <- 0.05
 options(ggrepel.max.overlaps = Inf)
@@ -139,6 +141,7 @@ p[[1]] +
 ```
 
 ```{r}
+library("openxlsx")
 path <- file.path(golem::get_golem_wd(), "inst", "extdata")
 omics2excel(l_dea, func = function(x) print_dea(x) %>% select(-contains(c("gene_biotype", "chromosome", "position"))), file = file.path(path, "deg_rna.xlsx"))
 ```
@@ -184,10 +187,6 @@ list.map(
 ```
 
 ```{r, eval = FALSE}
-remove_parentheses <- function(x) {
-  str_remove_all(x, "\\s*\\([^)]*\\)")
-}
-  
 l_top_rna <- list.map(
     l_dea,
     f(x) ~ top_genes(
