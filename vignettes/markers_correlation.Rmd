@@ -64,6 +64,27 @@ feature_count <- elisa_ku %>%
   slice(-seq(5))
 ```
 
+
+```{r}
+data("luminex_raw")
+df1_long <- luminex_raw %>% 
+  rownames_to_column(var = "row_id") %>% 
+  pivot_longer(-row_id, names_to = "sample_id", values_to = "val1")
+
+data("clinic_scores_full")
+df2_long <- clinic_scores_full %>% 
+  rownames_to_column(var = "row_id") %>% 
+  pivot_longer(-row_id, names_to = "sample_id", values_to = "val2")
+
+df_combines <- full_join(df1_long, df2_long, by = c("row_id", "sample_id"))
+
+feature_count <- df_combines %>%
+  mutate(valeur_finale = coalesce(val1, val2)) %>%
+  select(row_id, sample_id, valeur_finale) %>%
+  pivot_wider(names_from = sample_id, values_from = valeur_finale) %>%
+  column_to_rownames(var = "row_id")
+```
+
 ```{r}
 somascan_count <- select(somascan_count, contains(colnames(feature_count)))
 feature_count <- select(feature_count, contains(colnames(somascan_count)))
@@ -83,9 +104,6 @@ cor_mat <- correlate(
   filter(if_any(everything(), ~ . != 0))
 
 plot_mcor(
-    feature_count %>% 
-      filter(rownames(.) %in% colnames(cor_mat)) %>%
-      t(),
     somascan_count %>% 
       filter(rownames(.) %in% rownames(cor_mat)) %>%
       set_rownames(
@@ -95,6 +113,9 @@ plot_mcor(
           str_replace("_1", " (2)")%>%
           str_replace("_2", " (3)")
         ) %>%
+      t(),
+    feature_count %>% 
+      filter(rownames(.) %in% colnames(cor_mat)) %>%
       t(),
     cex = 1.2,
     cutoff = cutoff,
