@@ -4,7 +4,7 @@ regex_pattern <- "A\\d{2}P\\w\\d$"
 #-------------------------------------------------#
 
 clinic <- read_tsv(file.path(path, "clinic.tsv")) %>%
-  filter(!str_detect(C_2643_3798, "(suspi)|(angiosarcoma)|(Crohn)"))
+  filter(!str_detect(C_2643_3798, "(suspi)|(angiosarcoma)|(Crohn)|(unknown)"))
 
 use_data(clinic, overwrite = TRUE)
 
@@ -19,6 +19,21 @@ gene_count_raw <- read_tsv(file = file.path(path, "gene_counts.tsv")) %>%
   select(c("ensembl_gene_id", matches(regex_pattern))) %>%
   set_colnames(colnames(.) %>% str_remove_all(regex_pattern))
 use_data(gene_count_raw, overwrite = TRUE)
+
+library("sva")
+
+gene_count_normalized <- gene_count_raw %>%
+  column_to_rownames(var = "ensembl_gene_id") %>%
+  as.matrix() %>%
+  round() %>%
+  ComBat_seq(batch = pull(batch_rna, batch)) %>%
+  DESeqDataSetFromMatrix(countData = ., colData = batch_rna, design = ~1) %>%
+  vst(blind = TRUE) %>%
+  assay() %>%
+  as.data.frame()
+
+use_data(gene_count_normalized, overwrite = TRUE)
+
 
 metadata_clinic <- select(clinic, C_2643_3796, C_2643_3798) %>%
   mutate(
