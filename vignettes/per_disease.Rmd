@@ -135,7 +135,7 @@ colour <- str_replace_all(Y, "(.*Takayasu.*)|(.*Behçet.*)|(.*Kawasaki.*)", pale
         str_replace_all("CRO", palette_discrete()[8]) %>%
         str_replace_all("PIMS", palette_discrete()[9])
 
-plot_feature <- function(display_log = TRUE) {
+plot_feature <- function(display_log = TRUE, ...) {
   list.map(
   pull(feature_count, rowname),
   f(i, j) ~ {
@@ -177,9 +177,11 @@ plot_feature <- function(display_log = TRUE) {
         # probalities = c(0.15, 0.85),
         # index = "sd",
         group_ref = "Still's Disease",
-        # label_post_hoc = "none"
+        # label_post_hoc = "none",
+        ...
       )  +
-      geom_vline(xintercept = c(1, 6, 9, 11) + .5)  +
+      # geom_vline(xintercept = c(1, 5, 8, 10) + .5)  +
+      geom_vline(xintercept = c(1, 3) + .5)  +
         # geom_hline(
         #   yintercept = unlist(tmp) %>% na.omit()  %>% quantile() %>% .[c(2, 4)],
         #   color = "grey50",
