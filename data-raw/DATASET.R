@@ -3,8 +3,11 @@ regex_pattern <- "A\\d{2}P\\w\\d$"
 
 #-------------------------------------------------#
 
-clinic <- read_tsv(file.path(path, "clinic.tsv")) %>%
-  filter(!str_detect(C_2643_3798, "(suspi)|(angiosarcoma)|(Crohn)|(unknown)"))
+clinic <- read_tsv(file.path(path, "clinic.tsv")) %>% filter(!str_detect(C_2643_3798, "(suspi)|(angiosarcoma)|(Crohn)|(unknown)"))
+# clinic <- clinic %>% filter(!str_detect(C_2643_3798, "(unknown)"))
+
+clinic <- clinic %>%
+  filter(str_detect(C_2643_3798, "(AOSD)|(SOJIA)|(FMF)|(CAPS)|(HIDS)|(TRAPS)|(Kawasaki)|(Pericarditis)|(control) "))
 
 use_data(clinic, overwrite = TRUE)
 
