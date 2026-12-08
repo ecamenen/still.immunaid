@@ -87,7 +87,7 @@ l_dea <- list.map(
   c("HV", "oSAID"),
   f(x) ~{
   dea_raw <- lfcShrink(
-      dea_rna,
+      dea,
       contrast = c("condition", "SD", x),
       type = "ashr",
       quiet = TRUE
@@ -100,7 +100,7 @@ l_dea <- list.map(
       p_threshold = p_threshold
   )
   }
-)
+) -> l_dea_rna
 
 l_top <- list.map(
   l_dea,
@@ -161,14 +161,15 @@ l_deg_top <- list.map(
 ```
 
 ```{r, eval = FALSE}
+# omics <- "rna"
 library("openxlsx")
 path <- file.path(golem::get_golem_wd(), "inst", "extdata")
-omics2excel(l_dea, func = function(x) print_dea(x) %>% select(-contains(c("gene_biotype", "chromosome", "position"))), file = file.path(path, "deg_rna.xlsx"))
+omics2excel(l_dea, func = function(x) print_dea(x) %>% select(-contains(c("gene_biotype", "chromosome", "position"))), file = file.path(path, paste0("deg_", omics, ".xlsx")))
 ```
 
 ```{r, eval = FALSE}
 path_img <- file.path(path, "OUT", "IMG")
-filename <- file.path(path_img, "volcano_rna")
+filename <- file.path(path_img, paste0("volcano_", omics))
 cex <- 1e3
 tiff(
   paste0(filename, ".tiff"),
