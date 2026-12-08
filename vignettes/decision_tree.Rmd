@@ -25,6 +25,12 @@ library("still.immunaid")
 library("rpart")
 library("rpart.plot")
 library("caret")
+library("kableExtra")
+library("cowplot")
+library("plotROC")
+library("pROC")
+reduce <- purrr::reduce
+source("C:/Users/etien/bin/hlebuhanec.0325/R/utils_ml.R")
 ```
 
 ## Data preparation
@@ -96,13 +102,6 @@ rpart.plot::prp(
 
 ## Model evaluation
 ```{r}
-library("kableExtra")
-library("cowplot")
-library("plotROC")
-library("pROC")
-reduce <- purrr::reduce
-source("C:/Users/etien/bin/GimmmeMySC/R/utils_ml.R")
-
 conf <- rpart.plot::rpart.predict(mod2, df, type = "class") %>%
   as.factor() %>%
   caret::confusionMatrix(df$y, positive = "SD")
