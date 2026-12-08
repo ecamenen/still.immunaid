@@ -76,10 +76,19 @@ df2_long <- clinic_scores_full %>%
   rownames_to_column(var = "row_id") %>% 
   pivot_longer(-row_id, names_to = "sample_id", values_to = "val2")
 
-df_combines <- full_join(df1_long, df2_long, by = c("row_id", "sample_id"))
+data("s100")
+df3_long <- s100 %>% 
+  set_rownames(rownames(.) %>% str_remove_all("_ ?ng/ml")) %>%
+  rownames_to_column(var = "row_id") %>% 
+  pivot_longer(-row_id, names_to = "sample_id", values_to = "val1")
+
+df_combines <- Reduce(
+    function(x, y) full_join(x, y, by = c("row_id", "sample_id")),
+    list(df1_long, df2_long, df3_long)
+)
 
 feature_count <- df_combines %>%
-  mutate(valeur_finale = coalesce(val1, val2)) %>%
+  mutate(valeur_finale = coalesce(val1.x, val2, val1.y)) %>%
   select(row_id, sample_id, valeur_finale) %>%
   pivot_wider(names_from = sample_id, values_from = valeur_finale) %>%
   column_to_rownames(var = "row_id")
