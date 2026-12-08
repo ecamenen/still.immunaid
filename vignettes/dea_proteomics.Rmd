@@ -29,7 +29,6 @@ library("GimmeMyOmics")
 library("rlist")
 raw_fc_threshold <- 1.5
 p_threshold <- 0.05
-batch <- NULL
 options(ggrepel.max.overlaps = Inf)
 ```
 
@@ -50,6 +49,7 @@ breaks_x <- list(
   c(1.5, 5, 20),
   c(1.5, 3, 7)
 )
+batch <- NULL
 
 # No post-process
 ```
@@ -60,6 +60,8 @@ metadata_features <- metadata_ms
 feature_count <- ms
 fc_log <- 2
 fc_threshold <- log(raw_fc_threshold, fc_log)
+batch <- NULL
+breaks_x <- NULL
 ```
 
 ### FACS
@@ -73,7 +75,7 @@ batch <- batch_facs
 fc_log <- 1
 fc_threshold <- log(raw_fc_threshold)
 
-# impute NA by median + simple log transformation + normalizeBetweenArrays
+# impute NA by median + simple log transformation (+ normalizeBetweenArrays: finalement, non)
 
 breaks_x <- list(
   c(10, 100, 2000),
@@ -180,6 +182,7 @@ dea <- pull(metadata_samples, condition) %>%
 ```
 
 ```{r, eval = FALSE}
+if (!is.null(batch))
 batch <- filter(batch, Sample %in% rownames(metadata_samples)) %>%
   pull(2) %>%
   as.factor()
@@ -210,7 +213,7 @@ l_dea <- list.map(
     confint = TRUE
   ) %>%
     format_limma(metadata_features, fc_threshold, p_threshold, "id")
-)
+) -> l_dea_somascan
 
 l_top <- list.map(
   l_dea,
@@ -257,9 +260,7 @@ list.map(l_dea, print_dea(., base = fc_log))
 library("openxlsx")
 path <- file.path(golem::get_golem_wd(), "inst", "extdata")
 omics2excel(l_dea, func = function(x) print_dea(x, metadata = FALSE, base = fc_log) %>% select(-c("Full name")) %>% rename(Cytokine = "Gene"), file = file.path(path, "deg_luminex.xlsx"))
-
 ```
-
 
 ```{r}
 sessionInfo()
