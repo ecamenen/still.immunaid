@@ -74,7 +74,7 @@ gene_count <- select(gene_count_raw, rownames(metadata_samples)) %>%
    .[rowSums(counts(.) >= 10) >= 3, ]
 ```
 
-```{r}
+```{r, eval = FALSE}
 dea <- DESeq(dea_df, quiet = TRUE)
 dea_rna <- dea
 # use_data(dea_rna, overwrite = TRUE)
@@ -157,7 +157,7 @@ l_deg_top <- list.map(
     arrange(desc(abs(log2FoldChange))) %>%
         split(.$Expression) %>%
         list.map(pull(., gene_name) %>% head(5))
-) 
+)
 ```
 
 ```{r, eval = FALSE}
@@ -185,10 +185,11 @@ dev.off()
 ## Venn diagram
 ```{r}
 # Nb top 10 DEG in common
-l_top %>%
+common <- l_top %>%
   lapply(function(x) pull(x, "gene_name")) %>%
-  set_names(c("HV vs SD", "oSAID vs SD")) %>%
-  plot_venn(width_label = 2, n_max = 12)
+  set_names(c("HV vs SD", "oSAID vs SD"))
+Reduce(intersect, common)
+plot_venn(common, width_label = 2, n_max = 12)
   # custom_upset_barplot(only_intersect = FALSE)
 ```
 
@@ -221,15 +222,34 @@ l_top_rna <- list.map(
     )
 )
 
-list(l_top_rna$HV, l_top_somascan$HV) %>%
-    lapply(function(x) pull(x, "gene_name") %>% remove_parentheses() %>% unique()) %>%
+func_format <- function(x) pull(x, "gene_name") %>% 
+        remove_parentheses() %>%
+        str_split(";") %>%
+        pluck() %>%
+      unique()
+
+list(l_top_rna$oSAID, l_top_somascan$`SD - oSAID`) %>%
+    lapply(func_format) %>%
     set_names(c("RNA", "SOMASCAN")) %>%
     plot_venn(width_label = 2, n_max = 12)
 
 
+list(RNA_oSAID = l_top_rna$oSAID, SOMASCAN_oSAID = l_top_somascan$`SD - oSAID`, RNA_HV = l_top_rna$HV, SOMASCAN_HV =l_top_somascan$`SD - HV`) %>%
+    lapply(func_format) %>%
+    plot_venn(width_label = 2, n_max = 12)
+
+list(l_top_rna$oSAID, l_top_somascan$`SD - oSAID`) %>%
+  lapply(func_format)  %>%
+  Reduce(function(x, y) intersect(x, y), .) %>% unlist()
+
+list(l_top_rna$HV, l_top_somascan$`SD - HV`) %>%
+    lapply(func_format)  %>%
+    Reduce(function(x, y) intersect(x, y), .) %>% unlist() %>% sort()
+
+
 common_genes <- c(l_top_rna, l_top_somascan) %>%
-  lapply(function(x) pull(x, "gene_name") %>% remove_parentheses() %>% unique()) %>%
-  Reduce(function(x, y) intersect(x, y), .)
+  lapply(func_format) %>%
+  Reduce(function(x, y) intersect(x, y), .) %>% unlist()
 
 c(l_top_rna, l_top_somascan) %>%
     lapply(function(x) 
