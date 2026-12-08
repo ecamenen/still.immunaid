@@ -24,19 +24,27 @@ library("magrittr")
 ```
 
 ## Omics preparation
-```{r}
+```{r, eval = FALSE}
 data("luminex_raw")
-feature_count <- luminex_raw
+feature_count <- luminex_raw %>%
+  filter(rownames(luminex_raw) %in% c("IL18", "IP-10", "IL10", "IL1RA"))
+l_breaks <- NULL
 ```
 
 ```{r, eval = FALSE}
 data("elisa_ku")
 feature_count <- elisa_ku
+l_breaks <- NULL
 ```
 
 ```{r, eval = FALSE}
 data("biology")
-feature_count <- biology
+feature_count <- biology %>%
+  filter(str_detect(rownames(biology), "Neutrophils"))
+l_breaks <- list(
+  seq(40, 100, 10),
+  c(.1, 1, 10, 100, 1e3, 2.5e3, 5e3, 1e4, 2.5e4, 5e4, 1e5)
+)
 ```
 
 ```{r, eval = FALSE}
@@ -127,11 +135,8 @@ colour <- str_replace_all(Y, "(.*Takayasu.*)|(.*Behçet.*)|(.*Kawasaki.*)", pale
         str_replace_all("CRO", palette_discrete()[8]) %>%
         str_replace_all("PIMS", palette_discrete()[9])
 
-l_breaks <- list(
-  c(10, 100, 1e3, 1e4),
-  c(0, 50, 100)
-)
-p <- list.map(
+plot_feature <- function(display_log = TRUE) {
+  list.map(
   pull(feature_count, rowname),
   f(i, j) ~ {
     list.map(
@@ -164,11 +169,11 @@ p <- list.map(
         digits = 1,
         test = TRUE,
         # breaks = c(1, 10, 50, 75, 100),
-        display_log = j == 1,
+        display_log = display_log,
         stats = FALSE,
         # label = TRUE,
         weight = 1.5,
-        ratio_labs = 3,
+        ratio_labs = 5,
         # probalities = c(0.15, 0.85),
         # index = "sd",
         group_ref = "Still's Disease",
@@ -190,6 +195,7 @@ p <- list.map(
        # theme(axis.text.y = element_blank())
   }
 )
+}
 ```
 
 ```{r}
