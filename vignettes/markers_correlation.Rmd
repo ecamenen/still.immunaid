@@ -128,7 +128,7 @@ cor_mat <- correlate(
    select(where(~ n_distinct(.) > 1)) %>%
   filter(if_any(everything(), ~ . != 0))
 
-plot_mcor(
+(f <- plot_mcor(
     somascan_count %>% 
       filter(rownames(.) %in% rownames(cor_mat)) %>%
       set_rownames(
@@ -147,8 +147,23 @@ plot_mcor(
     # addCoef.col = "black", 
     # number.cex = 0.8,
     digits = 1
-)
+))
 ```
+
+```{r}
+filename <- file.path(path_img, "correlation_plot")
+cex <- 7.5e2
+tiff(
+    paste0(filename, ".tiff"),
+    units = "px",
+    width = cex*4,
+    height = cex*2,
+    res = 300
+)
+plot(f)
+dev.off()
+```
+
 
 ```{r}
 correlate(t(somascan_count), cutoff = 0.65) %>%
