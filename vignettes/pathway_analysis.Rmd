@@ -71,17 +71,22 @@ data("l_gsea")
 regex = c(
   "^neutrophil migration$",
   "^neutrophil chemotaxis$",
+  "^neutrophil degranulation$",
+  "^neutrophil activation$",
   "^macrophage activation$",
   "^interleukin-(1|6|8|10) production$",
   "^response to type I+ interferon$",
   "^complement activation$",
   "^tumor necrosis factor production$",
-  "RAGE receptor binding",
+  "^RAGE receptor binding$",
   "^B cell mediated immunity$",
   "^T cell chemotaxis$",
-  "^dendritic cell chemotaxis$"
+  "^thymic T cell selection$",
+  "^dendritic cell chemotaxis$",
+  "^tumor necrosis factor production"
 )
 # regex = pathway_keywords()$cell
+# regex = pathway_keywords()$cytokine_full
 
 library("scales")
 res <- list.map(
