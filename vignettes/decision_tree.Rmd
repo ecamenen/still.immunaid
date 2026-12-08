@@ -55,7 +55,8 @@ somascan_count <- filter(somascan_count, hgnc_symbol %in% common_genes) %>%
 
 ## Modelling
 ```{r}
-df <- data.frame(somascan_count, y = metadata_samples$condition)
+df <- somascan_count %>%
+  data.frame(y = metadata_samples$condition)
 class_weights <- calculate_class_weights(df$y, "sqrt")
 mod <- rpart(
   y ~ .,
@@ -95,6 +96,13 @@ rpart.plot::prp(
 
 ## Model evaluation
 ```{r}
+library("kableExtra")
+library("cowplot")
+library("plotROC")
+library("pROC")
+reduce <- purrr::reduce
+source("C:/Users/etien/bin/GimmmeMySC/R/utils_ml.R")
+
 conf <- rpart.plot::rpart.predict(mod2, df, type = "class") %>%
   as.factor() %>%
   caret::confusionMatrix(df$y, positive = "SD")
