@@ -201,5 +201,79 @@ plot_feature <- function(display_log = TRUE, ...) {
 ```
 
 ```{r}
-p[[1]] / p[[2]]
+p <- plot_feature() %>%
+  map(~ .x + labs(title = NULL, subtitle = NULL)) # %>% pluck("ENSG00000163959")
+p2 <- plot_feature(FALSE) %>%
+  map(~ .x + labs(title = NULL, subtitle = NULL)) # %>% pluck("ENSG00000163959")
+```
+
+
+```{r}
+path <- file.path(golem::get_golem_wd(), "inst", "extdata")
+path_img <- file.path(path, "OUT", "IMG")
+
+# Neutro
+p <- plot_feature()
+(f <- p[[1]] + p[[2]])
+
+filename <- file.path(path_img, "neutro_boxplot")
+cex <- 7.5e2
+tiff(
+    paste0(filename, ".tiff"),
+    units = "px",
+    width = cex*4,
+    height = cex*2,
+    res = 300
+)
+plot(f)
+dev.off()
+
+# Luminex
+p <- plot_feature(FALSE) %>%
+  map(~ .x + labs(title = NULL, subtitle = NULL))
+f <- p[[1]] + p[[2]] + p[[3]] + p[[4]]
+filename <- file.path(path_img, "luminex_boxplot")
+cex <- 4e2
+tiff(
+    paste0(filename, ".tiff"),
+    units = "px",
+    width = cex*4.5,
+    height = cex*4,
+    res = 300
+)
+plot(f)
+dev.off()
+
+# RNA
+p <- plot_feature() %>%
+  map(~ .x + labs(title = NULL, subtitle = NULL)) 
+(f <- p[[1]] + p[[2]]) 
+filename <- file.path(path_img, "rna_boxplot1")
+cex <- 7.5e2
+tiff(
+    paste0(filename, ".tiff"),
+    units = "px",
+    width = cex*4,
+    height = cex*2,
+    res = 300
+)
+plot(f)
+dev.off()
+
+p <- plot_feature(FALSE, ratio = 20) %>%
+  map(~ .x + labs(title = NULL, subtitle = NULL)) 
+(f <- p[[1]] + p[[2]])
+filename <- file.path(path_img, "rna_boxplot2")
+cex <- 7.5e2
+tiff(
+    paste0(filename, ".tiff"),
+    units = "px",
+    width = cex*4,
+    height = cex*2,
+    res = 300
+)
+plot(f)
+dev.off()
+```
+
 ```
